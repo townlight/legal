@@ -41,4 +41,4 @@ Documentation
 
 License
 
-Code: AGPL-3.0-only, with the TownLight Public Institution Exception for qualifying deployments. See LICENSE and LICENSE-EXCEPTION.md. Documentation: CC BY 4.0 (LICENSE-DOCS).
+Code: Apache-2.0. See LICENSE and LICENSE-CODE. Documentation: CC BY 4.0 (LICENSE-DOCS).
