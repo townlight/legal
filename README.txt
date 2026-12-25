@@ -8,7 +8,7 @@ It is intentionally not legal advice, not Westlaw or Lexis, not a court-filing s
 
 Available in v0.1.2
 
-- Privilege-tier helpers for public, staff, attorney, and privileged records, now backed by the shared civiccore.search access helpers.
+- Privilege-tier helpers for public, staff, attorney, and privileged records, now backed by the shared townlight_core.search access helpers.
 - Citation-first cross-corpus search over supplied city legal records.
 - Prior-action lookup with citation output and attorney-review boundary.
 - Legal memo draft scaffolds that require attorney review.
@@ -28,7 +28,7 @@ Install
     python -m pip install -e ".[dev]"
     python -m uvicorn civiclegal.main:app --host 127.0.0.1 --port 8140
 
-Townlight Legal v0.1.2 is pinned to the published civiccore v0.11.0 release wheel.
+Townlight Legal v0.1.2 is pinned to townlight-core==1.3.0.dev4.
 
 Set CIVICLEGAL_WORKPAPER_DB_URL to persist attorney-review memo drafts and litigation-hold preflight records. Without it, Townlight Legal remains deterministic and stateless.
 
