@@ -37,7 +37,7 @@ python -m pip install -e ".[dev]"
 python -m uvicorn civiclegal.main:app --host 127.0.0.1 --port 8140
 ```
 
-Townlight Legal v0.1.2 depends on the published `civiccore` v0.11.0 release wheel.
+Townlight Legal v0.1.2 depends on `townlight-core==1.3.0.dev4`.
 
 Set `CIVICLEGAL_WORKPAPER_DB_URL` to enable SQLAlchemy-backed attorney-review memo draft and litigation-hold preflight records. Leave it unset for deterministic stateless operation.
 
