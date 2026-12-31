@@ -2,11 +2,13 @@
 import os
 
 from townlight_core import __version__ as CIVICCORE_VERSION
-from fastapi import FastAPI, HTTPException, Response
+from townlight_core.auth import AuthenticatedPrincipal, staff_key_gate
+from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from civiclegal import __version__
+from civiclegal.agent_ready import mount_legal_agent_ready
 from civiclegal.corpus_access import AccessTier, LegalRecord, filter_accessible_records
 from civiclegal.litigation_hold import flag_litigation_hold_candidates
 from civiclegal.memo import draft_legal_memo
@@ -25,6 +27,16 @@ app = FastAPI(
 
 _workpaper_repository: LegalWorkpaperRepository | None = None
 _workpaper_db_url: str | None = None
+_require_staff_key = staff_key_gate("CIVICLEGAL_STAFF_API_KEY", "X-CivicLegal-Staff-Key")
+
+
+def _require_workpaper_staff(
+    role: str | None = Header(default=None, alias="X-CivicLegal-Role"),
+    staff_key: str | None = Header(default=None, alias="X-CivicLegal-Staff-Key"),
+) -> AuthenticatedPrincipal | None:
+    if _workpaper_database_url() is None:
+        return None
+    return _require_staff_key(role=role, staff_key=staff_key)
 
 SAMPLE_RECORDS = [
     LegalRecord("code-1", "Noise ordinance", "code", "Quiet hours and variance standards.", "Code 8.12", AccessTier.PUBLIC),
@@ -106,7 +118,10 @@ def precedent(request: PrecedentRequest) -> dict[str, object]:
 
 
 @app.post("/api/v1/civiclegal/memo")
-def memo(request: MemoRequest) -> dict[str, object]:
+def memo(
+    request: MemoRequest,
+    _staff: AuthenticatedPrincipal | None = Depends(_require_workpaper_staff),
+) -> dict[str, object]:
     if _workpaper_database_url() is not None:
         stored = _get_workpaper_repository().create_memo(
             topic=request.topic,
@@ -119,7 +134,10 @@ def memo(request: MemoRequest) -> dict[str, object]:
 
 
 @app.get("/api/v1/civiclegal/memo/{memo_id}")
-def get_memo(memo_id: str) -> dict[str, object]:
+def get_memo(
+    memo_id: str,
+    _staff: AuthenticatedPrincipal | None = Depends(_require_workpaper_staff),
+) -> dict[str, object]:
     if _workpaper_database_url() is None:
         raise HTTPException(status_code=503, detail={"message":"Townlight Legal workpaper persistence is not configured.","fix":"Set CIVICLEGAL_WORKPAPER_DB_URL to retrieve persisted attorney-review memo drafts."})
     stored = _get_workpaper_repository().get_memo(memo_id)
@@ -134,7 +152,10 @@ def ordinance_comparison(request: OrdinanceRequest) -> dict[str, object]:
 
 
 @app.post("/api/v1/civiclegal/litigation-hold")
-def litigation_hold(request: HoldRequest) -> dict[str, object]:
+def litigation_hold(
+    request: HoldRequest,
+    _staff: AuthenticatedPrincipal | None = Depends(_require_workpaper_staff),
+) -> dict[str, object]:
     if _workpaper_database_url() is not None:
         stored = _get_workpaper_repository().create_litigation_hold(
             matter=request.matter,
@@ -147,7 +168,10 @@ def litigation_hold(request: HoldRequest) -> dict[str, object]:
 
 
 @app.get("/api/v1/civiclegal/litigation-hold/{hold_id}")
-def get_litigation_hold(hold_id: str) -> dict[str, object]:
+def get_litigation_hold(
+    hold_id: str,
+    _staff: AuthenticatedPrincipal | None = Depends(_require_workpaper_staff),
+) -> dict[str, object]:
     if _workpaper_database_url() is None:
         raise HTTPException(status_code=503, detail={"message":"Townlight Legal workpaper persistence is not configured.","fix":"Set CIVICLEGAL_WORKPAPER_DB_URL to retrieve persisted litigation-hold preflight records."})
     stored = _get_workpaper_repository().get_litigation_hold(hold_id)
@@ -214,3 +238,6 @@ def _stored_hold_response(stored: StoredLitigationHold) -> dict[str, object]:
         "hold_review_required": stored.hold_review_required,
         "created_at": stored.created_at.isoformat(),
     }
+
+
+mount_legal_agent_ready(app)

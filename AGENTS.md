@@ -4,6 +4,10 @@
 
 Townlight Legal v0.1.2 is deterministic internal legal-record support only. Do not implement legal advice, autonomous legal conclusions, live LLM calls, court filing, e-discovery, or external legal-system connectors.
 
+Use `townlight-core==1.3.0.dev6` and do not import from Townlight Core placeholder packages.
+
+Agent-Ready wiring lives in `civiclegal/agent_ready.py` (mounted at the end of `civiclegal/main.py`). Keep `install-manifest.json`, `docs/AGENT-API.md`, and the generated `docs/llms.txt` in sync with the runtime routes, policy environment variables (`CIVICLEGAL_*`), and staff-key gates. All four persisted memo and litigation-hold routes keep the conditional staff-key dependency (`CIVICLEGAL_STAFF_API_KEY`, `X-CivicLegal-Staff-Key`, `X-CivicLegal-Role: staff`) when `CIVICLEGAL_WORKPAPER_DB_URL` is configured; without the database variable the POST routes remain stateless and public and the GET routes return `503` persistence guidance. Agent Bearer tokens must stay blocked on the persisted legal workpaper routes, operator controls, and API docs.
+
 ## CHECK TESTS TWICE RULE (Scott, Dec 10 2026) - every project, every agent, every time
 
 Check every test twice before you run it, dispatch it, or build on it. Every time. No exceptions.
