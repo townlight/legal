@@ -6,10 +6,19 @@ License note: versions already released keep the license they shipped with (AGPL
 
 ### Added
 
+- ForkCommons Agent-Ready Standard v1.0 surface on unreleased `main`: discovery endpoints (`/robots.txt`, `/llms.txt`, `/api/v1/public/openapi.json`), operator policy and rate-limit controls (`/api/v1/agent/policy`, `/api/v1/agent/tokens`, `/api/v1/agent/audit`), scoped delegated `tl_agent_...` Bearer tokens and the `POST /api/v1/agent/mcp` JSON-RPC endpoint with the `legal_health` tool, and an `install-manifest.json` (released `0.1.2` Level 0, unreleased `main` Level 3).
+- Staff-key protection (`CIVICLEGAL_STAFF_API_KEY`, `X-CivicLegal-Staff-Key`, `X-CivicLegal-Role: staff`) for all four persisted memo and litigation-hold routes when `CIVICLEGAL_WORKPAPER_DB_URL` is configured; without the database variable the POST routes remain stateless and public and the GET routes return `503` persistence guidance.
+- Agent API guide (`docs/AGENT-API.md`) and generated `docs/llms.txt`.
 - Suite-wide release-recovery status, audit-full packet, browser QA evidence, and regression checks that keep the published v0.1.2 label provisional.
 
 ### Changed
 
+- Bumped the Townlight Core pin to `townlight-core==1.3.0.dev6` and raised the FastAPI lower bound to `fastapi>=0.135.0,<1.0.0`.
+- Hardened Agent-Ready middleware to strip odd `root_path` values literally so the public OFF switch and rate limit stay fail-closed; the public policy and rate-limit checks now apply to every public agent read route instead of an allow-list.
+- Install instructions now install the pinned Townlight Core git commit before the editable install (Townlight Core is not published on PyPI).
+- Request text fields reject unpaired UTF-8 surrogates with 422, empty `CIVICLEGAL_WORKPAPER_DB_URL` is treated as unset, and invalid database URLs or database errors on persisted routes return an actionable 503.
+- Clarified that staff-key protection for persisted legal workpaper routes is unreleased `main` only and released `0.1.2` does not protect those writes; updated the architecture diagram to v0.1.2 and split MCP from operator controls in the user-manual diagram.
+- Updated README, user manual, architecture, landing page, public UI, and CI for the Agent-Ready surface, pinned GitHub Actions, and the current Windows 1.13.0.3 suite boundary.
 - Removed the hidden CI CivicCore preinstall so fresh installs must resolve the published CivicCore v0.11.0 release wheel through package metadata.
 - Updated release verification to prefer `python3` before `python` and removed the WindowsApps fallback from the WSL/Ubuntu release path.
 
