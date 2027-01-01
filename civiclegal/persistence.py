@@ -63,7 +63,9 @@ class LegalWorkpaperRepository:
     def __init__(self, *, db_url: str | None = None, engine: Engine | None = None) -> None:
         if db_url is not None and not db_url.strip():
             raise ValueError("CIVICLEGAL_WORKPAPER_DB_URL must not be empty.")
-        base_engine = engine or create_engine(db_url or "sqlite+pysqlite:///:memory:", future=True)
+        base_engine = engine or create_engine(
+            db_url or "sqlite+pysqlite:///:memory:", future=True, hide_parameters=True
+        )
         if base_engine.dialect.name == "sqlite":
             self.engine = base_engine.execution_options(schema_translate_map={"civiclegal": None})
         else:
