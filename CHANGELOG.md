@@ -14,7 +14,10 @@ License note: versions already released keep the license they shipped with (AGPL
 ### Changed
 
 - Bumped the Townlight Core pin to `townlight-core==1.3.0.dev6` and raised the FastAPI lower bound to `fastapi>=0.135.0,<1.0.0`.
-- Hardened Agent-Ready middleware to strip odd `root_path` values literally so the public OFF switch and rate limit stay fail-closed.
+- Hardened Agent-Ready middleware to strip odd `root_path` values literally so the public OFF switch and rate limit stay fail-closed; the public policy and rate-limit checks now apply to every public agent read route instead of an allow-list.
+- Install instructions now install the pinned Townlight Core git commit before the editable install (Townlight Core is not published on PyPI).
+- Request text fields reject unpaired UTF-8 surrogates with 422, empty `CIVICLEGAL_WORKPAPER_DB_URL` is treated as unset, and invalid database URLs or database errors on persisted routes return an actionable 503.
+- Clarified that staff-key protection for persisted legal workpaper routes is unreleased `main` only and released `0.1.2` does not protect those writes; updated the architecture diagram to v0.1.2 and split MCP from operator controls in the user-manual diagram.
 - Updated README, user manual, architecture, landing page, public UI, and CI for the Agent-Ready surface, pinned GitHub Actions, and the current Windows 1.13.0.3 suite boundary.
 - Removed the hidden CI CivicCore preinstall so fresh installs must resolve the published CivicCore v0.11.0 release wheel through package metadata.
 - Updated release verification to prefer `python3` before `python` and removed the WindowsApps fallback from the WSL/Ubuntu release path.

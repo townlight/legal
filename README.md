@@ -17,7 +17,7 @@ It is intentionally not legal advice, not Westlaw or Lexis, not a court-filing s
 - Prior-action lookup with citation output and attorney-review boundary.
 - Legal memo draft scaffolds that require attorney review.
 - Optional SQLAlchemy-backed memo draft and litigation-hold workpaper records through `CIVICLEGAL_WORKPAPER_DB_URL`.
-- Staff-key protection (`CIVICLEGAL_STAFF_API_KEY`, `X-CivicLegal-Staff-Key`, `X-CivicLegal-Role: staff`) for all four persisted memo and litigation-hold routes when `CIVICLEGAL_WORKPAPER_DB_URL` is configured; without the database variable the POST routes remain stateless and the GET routes return persistence guidance.
+- Staff-key protection (`CIVICLEGAL_STAFF_API_KEY`, `X-CivicLegal-Staff-Key`, `X-CivicLegal-Role: staff`) for all four persisted memo and litigation-hold routes when `CIVICLEGAL_WORKPAPER_DB_URL` is configured (unreleased `main` only; released `0.1.2` does not protect these writes); without the database variable the POST routes remain stateless and public and the GET routes return persistence guidance.
 - Ordinance draft comparison checklists.
 - Litigation-hold candidate flagging.
 - Attorney-maintained statute/case citation tracking.
@@ -28,16 +28,17 @@ It is intentionally not legal advice, not Westlaw or Lexis, not a court-filing s
 
 - Legal advice, Westlaw/Lexis replacement, autonomous legal conclusions, court filing, e-discovery management, live LLM calls, live privileged corpus ingestion, or external legal-system connector runtime.
 - Live Townlight Code, Townlight Meetings, or Townlight Contracts imports. v0.1.2 models the handoff shapes and keeps them deterministic.
-- Staff SSO, attorney approval queues, and official court filing workflows. v0.1.2 protects persisted routes with a staff key when the database is configured; later releases will expand workflow auth.
+- Staff SSO, attorney approval queues, and official court filing workflows. Released `0.1.2` does not protect persisted writes with a staff key; unreleased `main` adds staff-key protection when the database is configured, and later releases will expand workflow auth.
 
 ## Install
 
 ```bash
+python -m pip install "git+https://github.com/townlight/core.git@90b54c3c56205173c70246b195e1f9bd1f5bd2a1"
 python -m pip install -e ".[dev]"
 python -m uvicorn civiclegal.main:app --host 127.0.0.1 --port 8140
 ```
 
-Townlight Legal v0.1.2 is pinned to Townlight Core `townlight-core==1.3.0.dev6`.
+Townlight Legal v0.1.2 is pinned to Townlight Core `townlight-core==1.3.0.dev6`. Townlight Core is not published on PyPI, so install the pinned Core commit from GitHub before the editable install.
 
 ## API Surface
 
@@ -66,7 +67,7 @@ export CIVICLEGAL_WORKPAPER_DB_URL="sqlite+pysqlite:///./civiclegal.db"
 
 Without the database variable, Townlight Legal remains deterministic and stateless: the two POST routes return `memo_id`/`hold_id` `null`, and the two GET routes return actionable `503` persistence guidance.
 
-When `CIVICLEGAL_WORKPAPER_DB_URL` is configured, all four persisted routes (`POST /api/v1/civiclegal/memo`, `GET /api/v1/civiclegal/memo/{memo_id}`, `POST /api/v1/civiclegal/litigation-hold`, `GET /api/v1/civiclegal/litigation-hold/{hold_id}`) require the staff key (`X-CivicLegal-Staff-Key` matching `CIVICLEGAL_STAFF_API_KEY`) with `X-CivicLegal-Role: staff`; an unconfigured staff key returns `503`, and a missing/wrong role or key returns `403`.
+On unreleased `main`, when `CIVICLEGAL_WORKPAPER_DB_URL` is configured, all four persisted routes (`POST /api/v1/civiclegal/memo`, `GET /api/v1/civiclegal/memo/{memo_id}`, `POST /api/v1/civiclegal/litigation-hold`, `GET /api/v1/civiclegal/litigation-hold/{hold_id}`) require the staff key (`X-CivicLegal-Staff-Key` matching `CIVICLEGAL_STAFF_API_KEY`) with `X-CivicLegal-Role: staff`; an unconfigured staff key returns `503`, and a missing/wrong role or key returns `403`. Released `0.1.2` does not protect these writes with a staff key.
 
 ## Agent-Ready Standard v1.0
 

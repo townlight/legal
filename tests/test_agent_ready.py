@@ -511,28 +511,38 @@ def test_persisted_workpaper_routes_require_staff_key_with_database_configured(
             assert public_response.status_code == 200, f"{path}: {public_response.text}"
         assert not db_path.exists()
 
-        # Persisted routes require the staff key when the database is configured.
-        missing_role = operator_client.post(
-            "/api/v1/civiclegal/memo",
-            headers={"X-CivicLegal-Staff-Key": "test-only-key"},
-            json=MEMO_PAYLOAD,
+        # All four persisted routes require the staff key when the database is configured.
+        persisted_routes = (
+            ("POST", "/api/v1/civiclegal/memo", MEMO_PAYLOAD),
+            ("GET", "/api/v1/civiclegal/memo/example", None),
+            ("POST", "/api/v1/civiclegal/litigation-hold", HOLD_PAYLOAD),
+            ("GET", "/api/v1/civiclegal/litigation-hold/example", None),
         )
-        assert missing_role.status_code == 403
-        assert missing_role.json()["detail"]["message"] == "Staff role required."
-        wrong_role = operator_client.post(
-            "/api/v1/civiclegal/memo",
-            headers={"X-CivicLegal-Staff-Key": "test-only-key", "X-CivicLegal-Role": "viewer"},
-            json=MEMO_PAYLOAD,
-        )
-        assert wrong_role.status_code == 403
-        assert wrong_role.json()["detail"]["message"] == "Staff role required."
-        wrong_key = operator_client.post(
-            "/api/v1/civiclegal/memo",
-            headers={"X-CivicLegal-Staff-Key": "not-the-key", "X-CivicLegal-Role": "staff"},
-            json=MEMO_PAYLOAD,
-        )
-        assert wrong_key.status_code == 403
-        assert wrong_key.json()["detail"]["message"] == "Staff API key is missing or invalid."
+        for method, path, payload in persisted_routes:
+            missing_role = operator_client.request(
+                method,
+                path,
+                headers={"X-CivicLegal-Staff-Key": "test-only-key"},
+                json=payload,
+            )
+            assert missing_role.status_code == 403, path
+            assert missing_role.json()["detail"]["message"] == "Staff role required."
+            wrong_role = operator_client.request(
+                method,
+                path,
+                headers={"X-CivicLegal-Staff-Key": "test-only-key", "X-CivicLegal-Role": "viewer"},
+                json=payload,
+            )
+            assert wrong_role.status_code == 403, path
+            assert wrong_role.json()["detail"]["message"] == "Staff role required."
+            wrong_key = operator_client.request(
+                method,
+                path,
+                headers={"X-CivicLegal-Staff-Key": "not-the-key", "X-CivicLegal-Role": "staff"},
+                json=payload,
+            )
+            assert wrong_key.status_code == 403, path
+            assert wrong_key.json()["detail"]["message"] == "Staff API key is missing or invalid."
         assert not db_path.exists()
 
         repository = LegalWorkpaperRepository(db_url=db_url)
@@ -592,36 +602,42 @@ def test_persisted_workpaper_routes_require_staff_key_with_database_configured(
             assert memo_count == 1
             assert hold_count == 1
 
-            # With public agents OFF, a human staff-key POST to persisted routes still succeeds.
+            # With public agents OFF, human staff-key POSTs to persisted routes still succeed.
             off = operator_client.put(
                 "/api/v1/agent/policy",
                 headers=STAFF_HEADERS,
                 json={"public_agents_enabled": False},
             )
             assert off.status_code == 200
-            still_saved = operator_client.post(
-                "/api/v1/civiclegal/memo",
-                headers=STAFF_HEADERS,
-                json=MEMO_PAYLOAD,
-            )
-            assert still_saved.status_code == 200, still_saved.text
-            assert still_saved.json()["memo_id"]
+            for path, payload, id_field in (
+                ("/api/v1/civiclegal/memo", MEMO_PAYLOAD, "memo_id"),
+                ("/api/v1/civiclegal/litigation-hold", HOLD_PAYLOAD, "hold_id"),
+            ):
+                still_saved = operator_client.post(
+                    path,
+                    headers=STAFF_HEADERS,
+                    json=payload,
+                )
+                assert still_saved.status_code == 200, (path, still_saved.text)
+                assert still_saved.json()[id_field]
 
-            # With the staff key unconfigured, persisted routes return 503.
+            # With the staff key unconfigured, all four persisted routes return 503.
             monkeypatch.delenv("CIVICLEGAL_STAFF_API_KEY", raising=False)
-            unconfigured = operator_client.post(
-                "/api/v1/civiclegal/memo",
-                headers=STAFF_HEADERS,
-                json=MEMO_PAYLOAD,
-            )
-            assert unconfigured.status_code == 503
-            assert "Staff API key auth is not configured." in unconfigured.text
-            assert "CIVICLEGAL_STAFF_API_KEY" in unconfigured.text
-            unconfigured_get = operator_client.get(
-                f"/api/v1/civiclegal/memo/{memo_id}",
-                headers=STAFF_HEADERS,
-            )
-            assert unconfigured_get.status_code == 503
+            for method, path, payload in (
+                ("POST", "/api/v1/civiclegal/memo", MEMO_PAYLOAD),
+                ("GET", f"/api/v1/civiclegal/memo/{memo_id}", None),
+                ("POST", "/api/v1/civiclegal/litigation-hold", HOLD_PAYLOAD),
+                ("GET", f"/api/v1/civiclegal/litigation-hold/{hold_id}", None),
+            ):
+                unconfigured = operator_client.request(
+                    method,
+                    path,
+                    headers=STAFF_HEADERS,
+                    json=payload,
+                )
+                assert unconfigured.status_code == 503, path
+                assert "Staff API key auth is not configured." in unconfigured.text
+                assert "CIVICLEGAL_STAFF_API_KEY" in unconfigured.text
         finally:
             repository.engine.dispose()
     finally:
@@ -984,3 +1000,57 @@ def test_odd_root_path_values_enforce_public_policy_and_rate_limit() -> None:
         second = client.get("/civiclegal")
         assert second.status_code == 429, (root_path, second.text)
         assert second.json()["error"]["code"] == "public_rate_limited"
+
+
+def test_newline_root_path_cannot_bypass_public_policy() -> None:
+    operator_client = _operator_client()
+    off = operator_client.put(
+        "/api/v1/agent/policy",
+        headers=STAFF_HEADERS,
+        json={"public_agents_enabled": False},
+    )
+    assert off.status_code == 200
+
+    for index, root_path in enumerate(("/legal\n", "/legal\r\n")):
+        wrapped = _UvicornRootPath(app, root_path)
+        client = TestClient(wrapped, client=(f"198.51.100.{80 + index}", 50000))
+        for path in (
+            "/civiclegal",
+            "/api/v1/civiclegal/search",
+            "/api/v1/civiclegal/accessible-records/staff",
+        ):
+            if path == "/api/v1/civiclegal/search":
+                response = client.post(path, json=PUBLIC_POST_ROUTES[path])
+            else:
+                response = client.get(path)
+            assert response.status_code == 403, (root_path, path, response.text)
+            assert response.json()["error"]["code"] == "public_agents_disabled"
+
+
+def test_broken_utf8_text_returns_422_on_post_routes() -> None:
+    client = _client("198.51.100.90")
+    payloads = (
+        ("/api/v1/civiclegal/search", {"query": "\ud800"}),
+        ("/api/v1/civiclegal/search", {"query": "noise", "role": "\ud800"}),
+        ("/api/v1/civiclegal/precedent", {"question": "\ud800"}),
+        (
+            "/api/v1/civiclegal/ordinance-comparison",
+            {"proposed_title": "\ud800", "prior_citations": ["Ord. 1"]},
+        ),
+        (
+            "/api/v1/civiclegal/ordinance-comparison",
+            {"proposed_title": "Noise", "prior_citations": ["\ud800"]},
+        ),
+        ("/api/v1/civiclegal/citation-tracker", {"topic": "\ud800", "citations": ["Case 1"]}),
+        ("/api/v1/civiclegal/citation-tracker", {"topic": "noise", "citations": ["\ud800"]}),
+        ("/api/v1/civiclegal/memo", {"topic": "\ud800", "cited_sources": ["Code 8.12"]}),
+        ("/api/v1/civiclegal/memo", {"topic": "noise", "cited_sources": ["\ud800"]}),
+        ("/api/v1/civiclegal/litigation-hold", {"matter": "\ud800"}),
+    )
+    for path, payload in payloads:
+        response = client.post(
+            path,
+            content=json.dumps(payload).encode("ascii"),
+            headers={"Content-Type": "application/json"},
+        )
+        assert response.status_code == 422, (path, response.text)

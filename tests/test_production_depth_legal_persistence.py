@@ -108,3 +108,55 @@ def test_get_hold_missing_id_returns_actionable_404(monkeypatch, tmp_path: Path)
     assert detail["message"] == "Litigation-hold preflight record not found."
     assert "POST /api/v1/civiclegal/litigation-hold" in detail["fix"]
     db_path.unlink()
+
+
+def test_empty_workpaper_db_url_is_treated_as_unset(monkeypatch) -> None:
+    monkeypatch.setenv("CIVICLEGAL_WORKPAPER_DB_URL", "")
+    monkeypatch.setenv("CIVICLEGAL_STAFF_API_KEY", "test-only-key")
+    _dispose_workpaper_repository()
+
+    stateless = client.post(
+        "/api/v1/civiclegal/memo",
+        json={"topic": "noise", "cited_sources": ["Code 8.12"]},
+    )
+    memo_get = client.get("/api/v1/civiclegal/memo/example")
+    hold_get = client.get("/api/v1/civiclegal/litigation-hold/example")
+
+    _dispose_workpaper_repository()
+    monkeypatch.delenv("CIVICLEGAL_WORKPAPER_DB_URL")
+    monkeypatch.delenv("CIVICLEGAL_STAFF_API_KEY")
+
+    assert stateless.status_code == 200
+    assert stateless.json()["memo_id"] is None
+    for response in (memo_get, hold_get):
+        assert response.status_code == 503
+        detail = response.json()["detail"]
+        assert detail["message"] == "Townlight Legal workpaper persistence is not configured."
+        assert "Set CIVICLEGAL_WORKPAPER_DB_URL" in detail["fix"]
+
+
+def test_bad_workpaper_db_url_returns_actionable_503(monkeypatch) -> None:
+    monkeypatch.setenv("CIVICLEGAL_WORKPAPER_DB_URL", "not-a-valid-database-url")
+    monkeypatch.setenv("CIVICLEGAL_STAFF_API_KEY", "test-only-key")
+    _dispose_workpaper_repository()
+
+    try:
+        post_response = client.post(
+            "/api/v1/civiclegal/memo",
+            headers=STAFF_HEADERS,
+            json={"topic": "noise", "cited_sources": ["Code 8.12"]},
+        )
+        get_response = client.get(
+            "/api/v1/civiclegal/litigation-hold/example",
+            headers=STAFF_HEADERS,
+        )
+    finally:
+        _dispose_workpaper_repository()
+        monkeypatch.delenv("CIVICLEGAL_WORKPAPER_DB_URL")
+        monkeypatch.delenv("CIVICLEGAL_STAFF_API_KEY")
+
+    for response in (post_response, get_response):
+        assert response.status_code == 503
+        detail = response.json()["detail"]
+        assert detail["message"] == "Townlight Legal workpaper persistence is unavailable."
+        assert "CIVICLEGAL_WORKPAPER_DB_URL" in detail["fix"]

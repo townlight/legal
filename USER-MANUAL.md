@@ -33,11 +33,12 @@ Townlight Legal does not provide legal advice. It does not replace Westlaw, Lexi
 ## IT / Technical Guide
 
 ```bash
+python -m pip install "git+https://github.com/townlight/core.git@90b54c3c56205173c70246b195e1f9bd1f5bd2a1"
 python -m pip install -e ".[dev]"
 python -m uvicorn civiclegal.main:app --host 127.0.0.1 --port 8140
 ```
 
-Townlight Legal v0.1.2 depends on Townlight Core `townlight-core==1.3.0.dev6`.
+Townlight Legal v0.1.2 depends on Townlight Core `townlight-core==1.3.0.dev6`. Townlight Core is not published on PyPI, so install the pinned Core commit from GitHub before the editable install.
 
 Primary endpoints:
 
@@ -53,7 +54,7 @@ Primary endpoints:
 - `POST /api/v1/civiclegal/litigation-hold` - litigation-hold preflight.
 - `GET /api/v1/civiclegal/litigation-hold/{hold_id}` - persisted litigation-hold retrieval when `CIVICLEGAL_WORKPAPER_DB_URL` is set.
 
-Set `CIVICLEGAL_WORKPAPER_DB_URL` to enable SQLAlchemy-backed attorney-review memo draft and litigation-hold preflight records. Leave it unset for deterministic stateless operation: the POST routes return `memo_id`/`hold_id` `null`, and the GET routes return actionable `503` persistence guidance. When `CIVICLEGAL_WORKPAPER_DB_URL` is configured, all four persisted routes require the staff key (`X-CivicLegal-Staff-Key` matching `CIVICLEGAL_STAFF_API_KEY`) with `X-CivicLegal-Role: staff`; an unconfigured staff key returns `503`, and a missing/wrong role or key returns `403`.
+Set `CIVICLEGAL_WORKPAPER_DB_URL` to enable SQLAlchemy-backed attorney-review memo draft and litigation-hold preflight records. Leave it unset for deterministic stateless operation: the POST routes return `memo_id`/`hold_id` `null`, and the GET routes return actionable `503` persistence guidance. On unreleased `main`, when `CIVICLEGAL_WORKPAPER_DB_URL` is configured, all four persisted routes require the staff key (`X-CivicLegal-Staff-Key` matching `CIVICLEGAL_STAFF_API_KEY`) with `X-CivicLegal-Role: staff`; an unconfigured staff key returns `503`, and a missing/wrong role or key returns `403`. Released `0.1.2` does not protect these writes with a staff key.
 
 Run the release gate:
 
@@ -83,10 +84,12 @@ Unreleased `main` adds a published discovery surface for automated assistants an
 flowchart LR
   Client["Human visitor or agent client"] --> Discovery["Discovery: /robots.txt, /llms.txt, /api/v1/public/openapi.json"]
   Client --> Public["Public routes: /, /civiclegal, search, precedent, ordinance-comparison, citation-tracker, accessible-records"]
-  Client --> AgentAPI["Operator controls + MCP: /api/v1/agent/*"]
+  Client --> AgentAPI["Operator controls: /api/v1/agent/policy, tokens, audit"]
+  Client --> MCP["MCP: /api/v1/agent/mcp (agent Bearer token)"]
   Discovery --> Policy["AgentAccessStore sidecar policy + rate limit"]
   Public --> Policy
   AgentAPI --> StaffKey["Staff key: CIVICLEGAL_STAFF_API_KEY"]
+  MCP --> Policy
   Public --> Legal["Townlight Legal API"]
   Legal --> Core["Townlight Core 1.3.0.dev6"]
   Legal --> DB["Optional memo/hold workpaper DB"]

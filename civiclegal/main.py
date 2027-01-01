@@ -1,11 +1,15 @@
 """FastAPI runtime foundation for Townlight Legal."""
 import os
+from typing import Annotated, Any
 
 from townlight_core import __version__ as CIVICCORE_VERSION
 from townlight_core.auth import AuthenticatedPrincipal, staff_key_gate
-from fastapi import Depends, FastAPI, Header, HTTPException, Response
-from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
+from sqlalchemy.exc import SQLAlchemyError
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import AfterValidator, BaseModel
 
 from civiclegal import __version__
 from civiclegal.agent_ready import mount_legal_agent_ready
@@ -45,33 +49,66 @@ SAMPLE_RECORDS = [
 ]
 
 
+def _sanitize_for_json(value: Any) -> Any:
+    if isinstance(value, str):
+        return value.encode("utf-8", errors="replace").decode("utf-8")
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    if isinstance(value, list):
+        return [_sanitize_for_json(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _sanitize_for_json(item) for key, item in value.items()}
+    return value
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content={"detail": _sanitize_for_json(jsonable_encoder(exc.errors()))},
+    )
+
+
+def _require_utf8(value: str) -> str:
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValueError("Text must be valid UTF-8.") from exc
+    return value
+
+
+Utf8Text = Annotated[str, AfterValidator(_require_utf8)]
+
+
 class SearchRequest(BaseModel):
-    query: str
-    role: str = "staff"
+    query: Utf8Text
+    role: Utf8Text = "staff"
 
 
 class PrecedentRequest(BaseModel):
-    question: str
-    role: str = "staff"
+    question: Utf8Text
+    role: Utf8Text = "staff"
 
 
 class MemoRequest(BaseModel):
-    topic: str
-    cited_sources: list[str]
+    topic: Utf8Text
+    cited_sources: list[Utf8Text]
 
 
 class OrdinanceRequest(BaseModel):
-    proposed_title: str
-    prior_citations: list[str]
+    proposed_title: Utf8Text
+    prior_citations: list[Utf8Text]
 
 
 class HoldRequest(BaseModel):
-    matter: str
+    matter: Utf8Text
 
 
 class CitationRequest(BaseModel):
-    topic: str
-    citations: list[str]
+    topic: Utf8Text
+    citations: list[Utf8Text]
 
 
 @app.get("/")
@@ -123,10 +160,13 @@ def memo(
     _staff: AuthenticatedPrincipal | None = Depends(_require_workpaper_staff),
 ) -> dict[str, object]:
     if _workpaper_database_url() is not None:
-        stored = _get_workpaper_repository().create_memo(
-            topic=request.topic,
-            cited_sources=request.cited_sources,
-        )
+        try:
+            stored = _get_workpaper_repository().create_memo(
+                topic=request.topic,
+                cited_sources=request.cited_sources,
+            )
+        except (SQLAlchemyError, OSError) as exc:
+            raise _workpaper_unavailable_503() from exc
         return _stored_memo_response(stored)
     payload = draft_legal_memo(request.topic, request.cited_sources).__dict__
     payload["memo_id"] = None
@@ -140,7 +180,10 @@ def get_memo(
 ) -> dict[str, object]:
     if _workpaper_database_url() is None:
         raise HTTPException(status_code=503, detail={"message":"Townlight Legal workpaper persistence is not configured.","fix":"Set CIVICLEGAL_WORKPAPER_DB_URL to retrieve persisted attorney-review memo drafts."})
-    stored = _get_workpaper_repository().get_memo(memo_id)
+    try:
+        stored = _get_workpaper_repository().get_memo(memo_id)
+    except (SQLAlchemyError, OSError) as exc:
+        raise _workpaper_unavailable_503() from exc
     if stored is None:
         raise HTTPException(status_code=404, detail={"message":"Legal memo draft record not found.","fix":"Use a memo_id returned by POST /api/v1/civiclegal/memo."})
     return _stored_memo_response(stored)
@@ -157,10 +200,13 @@ def litigation_hold(
     _staff: AuthenticatedPrincipal | None = Depends(_require_workpaper_staff),
 ) -> dict[str, object]:
     if _workpaper_database_url() is not None:
-        stored = _get_workpaper_repository().create_litigation_hold(
-            matter=request.matter,
-            records=SAMPLE_RECORDS,
-        )
+        try:
+            stored = _get_workpaper_repository().create_litigation_hold(
+                matter=request.matter,
+                records=SAMPLE_RECORDS,
+            )
+        except (SQLAlchemyError, OSError) as exc:
+            raise _workpaper_unavailable_503() from exc
         return _stored_hold_response(stored)
     payload = flag_litigation_hold_candidates(request.matter, SAMPLE_RECORDS).__dict__
     payload["hold_id"] = None
@@ -174,7 +220,10 @@ def get_litigation_hold(
 ) -> dict[str, object]:
     if _workpaper_database_url() is None:
         raise HTTPException(status_code=503, detail={"message":"Townlight Legal workpaper persistence is not configured.","fix":"Set CIVICLEGAL_WORKPAPER_DB_URL to retrieve persisted litigation-hold preflight records."})
-    stored = _get_workpaper_repository().get_litigation_hold(hold_id)
+    try:
+        stored = _get_workpaper_repository().get_litigation_hold(hold_id)
+    except (SQLAlchemyError, OSError) as exc:
+        raise _workpaper_unavailable_503() from exc
     if stored is None:
         raise HTTPException(status_code=404, detail={"message":"Litigation-hold preflight record not found.","fix":"Use a hold_id returned by POST /api/v1/civiclegal/litigation-hold."})
     return _stored_hold_response(stored)
@@ -197,7 +246,17 @@ def favicon() -> Response:
 
 
 def _workpaper_database_url() -> str | None:
-    return os.environ.get("CIVICLEGAL_WORKPAPER_DB_URL")
+    return os.environ.get("CIVICLEGAL_WORKPAPER_DB_URL", "").strip() or None
+
+
+def _workpaper_unavailable_503() -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail={
+            "message": "Townlight Legal workpaper persistence is unavailable.",
+            "fix": "Check CIVICLEGAL_WORKPAPER_DB_URL and database connectivity, then retry.",
+        },
+    )
 
 
 def _get_workpaper_repository() -> LegalWorkpaperRepository:
@@ -207,8 +266,12 @@ def _get_workpaper_repository() -> LegalWorkpaperRepository:
         raise RuntimeError("CIVICLEGAL_WORKPAPER_DB_URL is not configured.")
     if _workpaper_repository is None or db_url != _workpaper_db_url:
         _dispose_workpaper_repository()
+        try:
+            repository = LegalWorkpaperRepository(db_url=db_url)
+        except (SQLAlchemyError, ImportError, ValueError, OSError) as exc:
+            raise _workpaper_unavailable_503() from exc
+        _workpaper_repository = repository
         _workpaper_db_url = db_url
-        _workpaper_repository = LegalWorkpaperRepository(db_url=db_url)
     return _workpaper_repository
 
 
