@@ -8,7 +8,7 @@ Townlight Legal is a parked prototype, not part of the released suite, for privi
 
 Townlight Legal is the Townlight internal legal-record research support module. Published version 0.1.2 is a foundation label under suite-wide release-recovery review. It provides deterministic foundations for privilege-aware corpus filtering, citation-first search across city records, prior-action lookup, attorney-reviewed memo scaffolds, ordinance comparison checklists, litigation-hold candidate flags, optional database-backed legal workpapers, authority citation tracking, FastAPI runtime, docs, tests, browser QA, and release gates. Do not promote it as production legal software until the recovery gates and a future v1.0.0 definition of done are complete.
 
-It is intentionally not legal advice, not Westlaw or Lexis, not a court-filing system, not an autonomous legal conclusion engine, and not an external legal-system connector. City attorneys control the corpus, approve outputs, and make all legal judgments.
+It is intentionally not legal advice, not Westlaw or Lexis, not a court-filing system, not an autonomous legal conclusion engine, and not an external legal-system connector. City attorneys control the corpus, approve outputs, and make all legal judgments. In this foundation the sample records are fixed and the `role` parameter on the public lookup routes is caller-supplied and not independently authenticated; do not load real privileged records until an authenticated role check is added.
 
 ## Available in v0.1.2
 
@@ -38,7 +38,7 @@ python -m pip install -e ".[dev]"
 python -m uvicorn civiclegal.main:app --host 127.0.0.1 --port 8140
 ```
 
-Townlight Legal v0.1.2 is pinned to Townlight Core `townlight-core==1.3.0.dev6`. Townlight Core is not published on PyPI, so install the pinned Core commit from GitHub before the editable install.
+Unreleased `main` is pinned to Townlight Core `townlight-core==1.3.0.dev6`; the released `v0.1.2` wheel was built against `civiccore==0.11.0`. Townlight Core is not published on PyPI, so install the pinned Core commit from GitHub before the editable install.
 
 ## API Surface
 

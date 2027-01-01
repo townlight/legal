@@ -1054,3 +1054,135 @@ def test_broken_utf8_text_returns_422_on_post_routes() -> None:
             headers={"Content-Type": "application/json"},
         )
         assert response.status_code == 422, (path, response.text)
+
+
+def test_unknown_role_returns_422_and_schema_lists_allowed_roles() -> None:
+    allowed = ["resident", "staff", "clerk", "paralegal", "attorney", "city_attorney"]
+    client = _client("198.51.100.99")
+    for path in (
+        "/api/v1/civiclegal/accessible-records/public",
+        "/api/v1/civiclegal/accessible-records/bogus",
+    ):
+        response = client.get(path)
+        assert response.status_code == 422, (path, response.text)
+        detail = response.json()["detail"]
+        assert detail["allowed_roles"] == allowed
+    assert client.get("/api/v1/civiclegal/accessible-records/resident").status_code == 200
+    assert client.get("/api/v1/civiclegal/accessible-records/STAFF").status_code == 200
+    for path, payload in (
+        ("/api/v1/civiclegal/search", {"query": "noise", "role": "bogus"}),
+        ("/api/v1/civiclegal/precedent", {"question": "noise", "role": "bogus"}),
+    ):
+        response = client.post(path, json=payload)
+        assert response.status_code == 422, (path, response.text)
+        assert response.json()["detail"]["allowed_roles"] == allowed
+    schema = client.get("/api/v1/public/openapi.json").json()
+    parameters = schema["paths"]["/api/v1/civiclegal/accessible-records/{role}"]["get"][
+        "parameters"
+    ]
+    role_param = next(parameter for parameter in parameters if parameter["name"] == "role")
+    assert role_param["schema"]["enum"] == allowed
+    assert "resident" in role_param["schema"]["description"]
+
+
+def test_non_finite_and_invalid_json_bodies_return_422_not_500() -> None:
+    client = _client("198.51.100.96")
+    path = "/api/v1/civiclegal/search"
+    bodies = (
+        b'{"query": NaN}',
+        b'{"query": Infinity}',
+        b'{"query": -Infinity}',
+        b'{"query": "noise", "role": NaN}',
+        json.dumps({"\ud800": "x"}).encode("ascii"),
+        json.dumps({"query": 1, "\ud800": "x"}).encode("ascii"),
+    )
+    for body in bodies:
+        response = client.post(path, content=body, headers={"Content-Type": "application/json"})
+        assert response.status_code == 422, (body, response.status_code, response.text)
+
+
+def test_invalid_utf8_bytes_return_422_or_400_not_500() -> None:
+    client = _client("198.51.100.95")
+    path = "/api/v1/civiclegal/search"
+    text_plain = client.post(
+        path,
+        content=b"\xff\xfe",
+        headers={"Content-Type": "text/plain"},
+    )
+    assert text_plain.status_code == 422, text_plain.text
+    raw_json = client.post(
+        path,
+        content=b'{"query":"\xff"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert raw_json.status_code == 400, raw_json.text
+
+
+def test_deeply_nested_json_returns_400_or_422_without_input() -> None:
+    client = _client("198.51.100.94")
+    path = "/api/v1/civiclegal/search"
+    for depth in (1100, 1500, 3000):
+        body = b"[" * depth + b"]" * depth
+        response = client.post(path, content=body, headers={"Content-Type": "application/json"})
+        assert response.status_code in (400, 422), (
+            depth,
+            response.status_code,
+            response.text[:200],
+        )
+        assert "input" not in response.text, (depth, response.text[:200])
+        if response.status_code == 422:
+            detail = response.json()["detail"]
+            assert detail, depth
+            assert all("input" not in error for error in detail), (depth, detail[:2])
+
+
+def test_validation_error_handler_handles_very_deep_input_directly() -> None:
+    import asyncio
+
+    from fastapi import Request
+    from fastapi.exceptions import RequestValidationError
+
+    from civiclegal.main import _validation_error_handler
+
+    deep: list[Any] = []
+    current = deep
+    for _ in range(5000):
+        child: list[Any] = []
+        current.append(child)
+        current = child
+
+    exc = RequestValidationError(
+        [{"type": "value_error", "loc": ("body",), "msg": "bad", "input": deep}]
+    )
+    request = Request({"type": "http", "method": "POST", "path": "/", "headers": []})
+    response = asyncio.run(_validation_error_handler(request, exc))
+    assert response.status_code == 422
+    payload = json.loads(response.body)
+    detail = payload["detail"]
+    assert detail
+    assert all("input" not in error for error in detail)
+
+
+def test_nul_character_returns_422_on_post_routes() -> None:
+    client = _client("198.51.100.93")
+    payloads = (
+        ("/api/v1/civiclegal/search", {"query": "abc\x00def"}),
+        ("/api/v1/civiclegal/search", {"query": "noise", "role": "staff\x00"}),
+        ("/api/v1/civiclegal/precedent", {"question": "abc\x00def"}),
+        (
+            "/api/v1/civiclegal/ordinance-comparison",
+            {"proposed_title": "Noise\x00", "prior_citations": ["Ord. 1"]},
+        ),
+        (
+            "/api/v1/civiclegal/ordinance-comparison",
+            {"proposed_title": "Noise", "prior_citations": ["Ord.\x001"]},
+        ),
+        ("/api/v1/civiclegal/citation-tracker", {"topic": "noise\x00", "citations": ["Case 1"]}),
+        ("/api/v1/civiclegal/citation-tracker", {"topic": "noise", "citations": ["Case\x001"]}),
+        ("/api/v1/civiclegal/memo", {"topic": "noise\x00", "cited_sources": ["Code 8.12"]}),
+        ("/api/v1/civiclegal/memo", {"topic": "noise", "cited_sources": ["Code\x008.12"]}),
+        ("/api/v1/civiclegal/litigation-hold", {"matter": "noise\x00"}),
+    )
+    for path, payload in payloads:
+        response = client.post(path, json=payload)
+        assert response.status_code == 422, (path, response.text)

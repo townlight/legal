@@ -2,7 +2,7 @@
 
 # Townlight Legal Architecture
 
-Townlight Legal v0.1.2 accepts city-controlled legal records, applies access-tier filtering, returns citation-first search/precedent outputs, creates attorney-reviewed drafting aids, and optionally persists memo and litigation-hold workpapers. It is a deterministic FastAPI module over Townlight Core (`townlight-core==1.3.0.dev6`).
+Townlight Legal v0.1.2 accepts city-controlled legal records, applies access-tier filtering, returns citation-first search/precedent outputs, creates attorney-reviewed drafting aids, and optionally persists memo and litigation-hold workpapers. Unreleased `main` is a deterministic FastAPI module over Townlight Core (`townlight-core==1.3.0.dev6`); released `v0.1.2` used `civiccore==0.11.0`.
 
 ![Townlight Legal architecture](architecture-civiclegal.svg)
 
@@ -32,11 +32,12 @@ Unreleased `main` mounts the ForkCommons Agent-Ready Standard v1.0 surface at Le
 
 ```mermaid
 flowchart TD
-  Request["Incoming HTTP request"] --> HumanGate["Human-only gate: block tl_agent_ tokens on non-public routes"]
-  HumanGate --> PolicyGate["Public policy + rate-limit gate"]
-  PolicyGate --> Discovery["/robots.txt, /llms.txt, /api/v1/public/openapi.json"]
+  Request["Incoming HTTP request"] --> PolicyGate["Public policy + rate-limit gate (runs first; applies to public routes and discovery)"]
+  PolicyGate --> Discovery["/llms.txt, /api/v1/public/openapi.json"]
   PolicyGate --> Public["Public routes: /, /civiclegal, search, precedent, ordinance-comparison, citation-tracker, accessible-records"]
-  PolicyGate --> AgentRoutes["/api/v1/agent/policy, /tokens, /audit, /mcp"]
+  Request -. "skips policy gate: /robots.txt, /health, /healthz" .-> SelfHandled["Self-handled /health, /healthz, /robots.txt"]
+  PolicyGate -. "agent routes skip policy gate" .-> HumanGate["Human-only gate: block tl_agent_ tokens on non-public routes"]
+  HumanGate --> AgentRoutes["/api/v1/agent/policy, /tokens, /audit, /mcp"]
   AgentRoutes --> Store["AgentAccessStore sidecar (civiclegal.json)"]
   AgentRoutes --> StaffKey["Staff key: CIVICLEGAL_STAFF_API_KEY, X-CivicLegal-Role: staff"]
 ```
@@ -46,6 +47,7 @@ flowchart TD
 - Operator controls: API-only on unreleased `main`, staff-key authenticated.
 - Delegated agents: scoped `tl_agent_...` Bearer tokens with the `legal_health` MCP tool.
 - Human-only gates: persisted legal workpaper routes, operator controls, and API docs are blocked for agent Bearer tokens.
+- Public lookup `role` values: `resident`, `staff`, `clerk`, `paralegal`, `attorney`, `city_attorney` (case-insensitive; hyphens accepted for underscores). The role is caller-supplied and not independently authenticated in this foundation; unknown roles return `422` with `allowed_roles`.
 
 ## Boundaries
 

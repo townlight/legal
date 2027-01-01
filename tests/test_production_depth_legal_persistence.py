@@ -2,8 +2,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import SQLAlchemyError
 
+import civiclegal.main as legal_main
 from civiclegal.corpus_access import AccessTier, LegalRecord
 from civiclegal.main import app, _dispose_workpaper_repository
 from civiclegal.persistence import LegalWorkpaperRepository
@@ -160,3 +163,129 @@ def test_bad_workpaper_db_url_returns_actionable_503(monkeypatch) -> None:
         detail = response.json()["detail"]
         assert detail["message"] == "Townlight Legal workpaper persistence is unavailable."
         assert "CIVICLEGAL_WORKPAPER_DB_URL" in detail["fix"]
+
+
+def test_repository_rejects_empty_db_url() -> None:
+    for empty in ("", "   "):
+        with pytest.raises(ValueError, match="must not be empty"):
+            LegalWorkpaperRepository(db_url=empty)
+
+
+def test_repository_engine_hides_parameters(tmp_path: Path) -> None:
+    db_path = tmp_path / "civiclegal-hide.db"
+    repository = LegalWorkpaperRepository(db_url=f"sqlite+pysqlite:///{db_path.as_posix()}")
+    try:
+        assert repository.engine.hide_parameters is True
+    finally:
+        repository.engine.dispose()
+        if db_path.exists():
+            db_path.unlink()
+
+
+def test_bad_workpaper_db_url_port_returns_actionable_503(monkeypatch) -> None:
+    monkeypatch.setenv("CIVICLEGAL_WORKPAPER_DB_URL", "postgresql://u:p@localhost:abc/db")
+    monkeypatch.setenv("CIVICLEGAL_STAFF_API_KEY", "test-only-key")
+    _dispose_workpaper_repository()
+
+    try:
+        post_response = client.post(
+            "/api/v1/civiclegal/memo",
+            headers=STAFF_HEADERS,
+            json={"topic": "noise", "cited_sources": ["Code 8.12"]},
+        )
+        get_response = client.get(
+            "/api/v1/civiclegal/litigation-hold/example",
+            headers=STAFF_HEADERS,
+        )
+    finally:
+        _dispose_workpaper_repository()
+        monkeypatch.delenv("CIVICLEGAL_WORKPAPER_DB_URL")
+        monkeypatch.delenv("CIVICLEGAL_STAFF_API_KEY")
+
+    for response in (post_response, get_response):
+        assert response.status_code == 503, response.text
+        detail = response.json()["detail"]
+        assert detail["message"] == "Townlight Legal workpaper persistence is unavailable."
+        assert "CIVICLEGAL_WORKPAPER_DB_URL" in detail["fix"]
+
+
+class _FailingRepository:
+    def __init__(self, exc: Exception) -> None:
+        self._exc = exc
+
+    def create_memo(self, **kwargs):
+        raise self._exc
+
+    def get_memo(self, memo_id: str):
+        raise self._exc
+
+    def create_litigation_hold(self, **kwargs):
+        raise self._exc
+
+    def get_litigation_hold(self, hold_id: str):
+        raise self._exc
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        SQLAlchemyError("boom"),
+        OSError("boom"),
+        UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte"),
+    ],
+)
+def test_all_persisted_routes_return_503_when_repository_raises(
+    monkeypatch, exc: Exception
+) -> None:
+    monkeypatch.setenv("CIVICLEGAL_WORKPAPER_DB_URL", "sqlite+pysqlite:///:memory:")
+    monkeypatch.setenv("CIVICLEGAL_STAFF_API_KEY", "test-only-key")
+    _dispose_workpaper_repository()
+    monkeypatch.setattr(legal_main, "_get_workpaper_repository", lambda: _FailingRepository(exc))
+
+    try:
+        responses = (
+            client.post(
+                "/api/v1/civiclegal/memo",
+                headers=STAFF_HEADERS,
+                json={"topic": "noise", "cited_sources": ["Code 8.12"]},
+            ),
+            client.get("/api/v1/civiclegal/memo/example", headers=STAFF_HEADERS),
+            client.post(
+                "/api/v1/civiclegal/litigation-hold",
+                headers=STAFF_HEADERS,
+                json={"matter": "noise"},
+            ),
+            client.get("/api/v1/civiclegal/litigation-hold/example", headers=STAFF_HEADERS),
+        )
+    finally:
+        _dispose_workpaper_repository()
+        monkeypatch.delenv("CIVICLEGAL_WORKPAPER_DB_URL")
+        monkeypatch.delenv("CIVICLEGAL_STAFF_API_KEY")
+
+    for response in responses:
+        assert response.status_code == 503, response.text
+        detail = response.json()["detail"]
+        assert detail["message"] == "Townlight Legal workpaper persistence is unavailable."
+        assert "CIVICLEGAL_WORKPAPER_DB_URL" in detail["fix"]
+
+
+def test_nul_id_returns_422_with_database_configured(monkeypatch, tmp_path: Path) -> None:
+    db_path = tmp_path / "civiclegal-nul-id.db"
+    monkeypatch.setenv("CIVICLEGAL_WORKPAPER_DB_URL", f"sqlite+pysqlite:///{db_path.as_posix()}")
+    monkeypatch.setenv("CIVICLEGAL_STAFF_API_KEY", "test-only-key")
+    _dispose_workpaper_repository()
+
+    try:
+        for path in (
+            "/api/v1/civiclegal/memo/abc%00def",
+            "/api/v1/civiclegal/litigation-hold/abc%00def",
+        ):
+            response = client.get(path, headers=STAFF_HEADERS)
+            assert response.status_code == 422, (path, response.status_code, response.text)
+            assert "NUL" in response.json()["detail"]["message"], (path, response.text)
+    finally:
+        _dispose_workpaper_repository()
+        monkeypatch.delenv("CIVICLEGAL_WORKPAPER_DB_URL")
+        monkeypatch.delenv("CIVICLEGAL_STAFF_API_KEY")
+        if db_path.exists():
+            db_path.unlink()

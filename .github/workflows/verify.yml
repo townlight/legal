@@ -1,7 +1,7 @@
 name: verify
 on: [push, pull_request]
 jobs:
-  # Docs-only changes start no CI run (docs get push, merge and publish only).
+  # Code changes run verify; docs-only changes skip verify but agent-manifest still runs (docs get push, merge and publish only).
   changes:
     name: Detect code changes
     runs-on: ubuntu-latest
