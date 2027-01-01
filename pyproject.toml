@@ -25,7 +25,7 @@ testpaths = ["tests"]
 packages = ["civiclegal"]
 
 [tool.hatch.build.targets.sdist]
-include = ["civiclegal", "scripts", "tests", "README.md", "CHANGELOG.md", "USER-MANUAL.md", "AGENTS.md", "install-manifest.json", "docs/AGENT-API.md", "docs/llms.txt", "docs/index.html", "docs/release-recovery-status.md", "LICENSE-CODE", "LICENSE-DOCS"]
+include = ["civiclegal", "scripts", "tests", "README.md", "README.txt", "CHANGELOG.md", "USER-MANUAL.md", "USER-MANUAL.txt", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "SUPPORT.md", "AGENTS.md", "install-manifest.json", "docs/AGENT-API.md", "docs/llms.txt", "docs/index.html", "docs/architecture.md", "docs/architecture-civiclegal.svg", "docs/IMPLEMENTATION_PLAN.md", "docs/MILESTONES.md", "docs/RECONCILIATION.md", "docs/github-discussions-seed.md", "docs/release-recovery-status.md", "LICENSE", "LICENSE-CODE", "LICENSE-DOCS"]
 
 [tool.ruff]
 target-version = "py311"

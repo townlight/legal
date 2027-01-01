@@ -1083,6 +1083,14 @@ def test_unknown_role_returns_422_and_schema_lists_allowed_roles() -> None:
     role_param = next(parameter for parameter in parameters if parameter["name"] == "role")
     assert role_param["schema"]["enum"] == allowed
     assert "resident" in role_param["schema"]["description"]
+    assert "caller-supplied" in role_param["schema"]["description"].lower()
+    assert "not independently authenticated" in role_param["schema"]["description"].lower()
+    full_schema = client.get("/openapi.json").json()
+    for schema_name in ("SearchRequest", "PrecedentRequest"):
+        role_schema = full_schema["components"]["schemas"][schema_name]["properties"]["role"]
+        assert role_schema["enum"] == allowed, schema_name
+        assert "caller-supplied" in role_schema["description"].lower(), schema_name
+        assert "not independently authenticated" in role_schema["description"].lower(), schema_name
 
 
 def test_non_finite_and_invalid_json_bodies_return_422_not_500() -> None:

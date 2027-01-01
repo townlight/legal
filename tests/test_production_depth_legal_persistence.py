@@ -182,6 +182,32 @@ def test_repository_engine_hides_parameters(tmp_path: Path) -> None:
             db_path.unlink()
 
 
+def test_repository_constructor_import_error_returns_503(monkeypatch) -> None:
+    monkeypatch.setenv("CIVICLEGAL_WORKPAPER_DB_URL", "sqlite+pysqlite:///:memory:")
+    monkeypatch.setenv("CIVICLEGAL_STAFF_API_KEY", "test-only-key")
+    _dispose_workpaper_repository()
+
+    def _raise_import_error(*args, **kwargs):
+        raise ImportError("database driver is unavailable")
+
+    monkeypatch.setattr(legal_main, "LegalWorkpaperRepository", _raise_import_error)
+    try:
+        response = client.post(
+            "/api/v1/civiclegal/memo",
+            headers=STAFF_HEADERS,
+            json={"topic": "noise", "cited_sources": ["Code 8.12"]},
+        )
+    finally:
+        _dispose_workpaper_repository()
+        monkeypatch.delenv("CIVICLEGAL_WORKPAPER_DB_URL")
+        monkeypatch.delenv("CIVICLEGAL_STAFF_API_KEY")
+
+    assert response.status_code == 503, response.text
+    detail = response.json()["detail"]
+    assert detail["message"] == "Townlight Legal workpaper persistence is unavailable."
+    assert "CIVICLEGAL_WORKPAPER_DB_URL" in detail["fix"]
+
+
 def test_bad_workpaper_db_url_port_returns_actionable_503(monkeypatch) -> None:
     monkeypatch.setenv("CIVICLEGAL_WORKPAPER_DB_URL", "postgresql://u:p@localhost:abc/db")
     monkeypatch.setenv("CIVICLEGAL_STAFF_API_KEY", "test-only-key")

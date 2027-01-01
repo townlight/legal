@@ -105,9 +105,10 @@ def _require_utf8(value: str) -> str:
 Utf8Text = Annotated[str, AfterValidator(_require_utf8)]
 ALLOWED_ROLES = tuple(ROLE_TIERS)
 _ROLE_DESCRIPTION = (
-    "Legal role: one of "
+    "Caller-supplied legal role (not independently authenticated): one of "
     + ", ".join(ALLOWED_ROLES)
-    + " (case-insensitive; hyphens accepted for underscores)."
+    + ". Send one of the listed names; the server also accepts case-insensitive "
+    "or hyphenated variants."
 )
 
 

@@ -28,7 +28,7 @@ Townlight Legal does not provide legal advice. It does not replace Westlaw, Lexi
 - Public records may be visible to all roles.
 - Staff records are for authorized staff.
 - Attorney-tier records are for legal staff.
-- Privileged/work-product records are isolated and must be controlled by the city attorney. In this foundation the sample records are fixed and the `role` parameter on the public lookup routes is caller-supplied and not independently authenticated; do not load real privileged records until an authenticated role check is added.
+- Privileged/work-product records are intended to be isolated and controlled by the city attorney. In this foundation the sample records are fixed and the `role` parameter on the public lookup routes is caller-supplied and not independently authenticated; do not load real privileged records until an authenticated role check is added.
 
 ## IT / Technical Guide
 
