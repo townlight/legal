@@ -2,14 +2,14 @@
 
 # Townlight Legal Architecture
 
-Townlight Legal v0.1.2 accepts city-controlled legal records, applies access-tier filtering, returns citation-first search/precedent outputs, creates attorney-reviewed drafting aids, and optionally persists memo and litigation-hold workpapers. Unreleased `main` is a deterministic FastAPI module over Townlight Core (`townlight-core==1.3.0.dev6`); released `v0.1.2` used `civiccore==0.11.0`.
+Townlight Legal v0.1.2 accepts city-controlled legal records, applies access-tier filtering, returns citation-first search/precedent outputs, creates attorney-reviewed drafting aids, and optionally persists memo and litigation-hold workpapers. Unreleased `main` is a deterministic FastAPI module over Townlight Core (`townlight-core==1.3.0.dev7`); released `v0.1.2` used `civiccore==0.11.0`.
 
 ![Townlight Legal architecture](architecture-civiclegal.svg)
 
 ```mermaid
 flowchart LR
   Attorney["City attorney or legal staff"] --> API["Townlight Legal FastAPI runtime"]
-  API --> Core["Townlight Core 1.3.0.dev6"]
+  API --> Core["Townlight Core 1.3.0.dev7"]
   API --> Workpapers["Optional persisted memo and litigation-hold workpapers"]
   API --> AgentReady["Agent-Ready discovery, policy, MCP, and audit"]
   API -. excluded .-> External["Legal advice, Westlaw/Lexis, court filing, e-discovery, live LLM calls"]

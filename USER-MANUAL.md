@@ -33,12 +33,12 @@ Townlight Legal does not provide legal advice. It does not replace Westlaw, Lexi
 ## IT / Technical Guide
 
 ```bash
-python -m pip install "git+https://github.com/townlight/core.git@90b54c3c56205173c70246b195e1f9bd1f5bd2a1"
+python -m pip install "git+https://github.com/townlight/core.git@f55f4f5db382265e22aeda0d3dc0672a2af0e509"
 python -m pip install -e ".[dev]"
 python -m uvicorn civiclegal.main:app --host 127.0.0.1 --port 8140
 ```
 
-Unreleased `main` depends on Townlight Core `townlight-core==1.3.0.dev6`; the released `v0.1.2` wheel used `civiccore==0.11.0`. Townlight Core is not published on PyPI, so install the pinned Core commit from GitHub before the editable install.
+Unreleased `main` depends on Townlight Core `townlight-core==1.3.0.dev7`; the released `v0.1.2` wheel used `civiccore==0.11.0`. Townlight Core is not published on PyPI, so install the pinned Core commit from GitHub before the editable install.
 
 Primary endpoints:
 
@@ -91,7 +91,7 @@ flowchart LR
   AgentAPI --> StaffKey["Staff key: CIVICLEGAL_STAFF_API_KEY"]
   MCP --> Policy
   Public --> Legal["Townlight Legal API"]
-  Legal --> Core["Townlight Core 1.3.0.dev6"]
+  Legal --> Core["Townlight Core 1.3.0.dev7"]
   Legal --> DB["Optional memo/hold workpaper DB"]
 ```
 
@@ -102,7 +102,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   Attorney["City attorney or legal staff"] --> API["Townlight Legal FastAPI runtime"]
-  API --> Core["Townlight Core 1.3.0.dev6"]
+  API --> Core["Townlight Core 1.3.0.dev7"]
   API --> Workpapers["Optional persisted memo and litigation-hold workpapers"]
   API --> AgentReady["Agent-Ready discovery, policy, MCP, and audit"]
   API -. excluded .-> External["Legal advice, Westlaw/Lexis, court filing, e-discovery, live LLM calls"]
