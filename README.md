@@ -33,12 +33,12 @@ It is intentionally not legal advice, not Westlaw or Lexis, not a court-filing s
 ## Install
 
 ```bash
-python -m pip install "git+https://github.com/townlight/core.git@90b54c3c56205173c70246b195e1f9bd1f5bd2a1"
+python -m pip install "git+https://github.com/townlight/core.git@f55f4f5db382265e22aeda0d3dc0672a2af0e509"
 python -m pip install -e ".[dev]"
 python -m uvicorn civiclegal.main:app --host 127.0.0.1 --port 8140
 ```
 
-Unreleased `main` is pinned to Townlight Core `townlight-core==1.3.0.dev6`; the released `v0.1.2` wheel was built against `civiccore==0.11.0`. Townlight Core is not published on PyPI, so install the pinned Core commit from GitHub before the editable install.
+Unreleased `main` is pinned to Townlight Core `townlight-core==1.3.0.dev7`; the released `v0.1.2` wheel was built against `civiccore==0.11.0`. Townlight Core is not published on PyPI, so install the pinned Core commit from GitHub before the editable install.
 
 ## API Surface
 

@@ -8,9 +8,10 @@ version = "0.1.2"
 description = "Townlight Legal foundation for cited internal legal-corpus lookup, privilege-aware search, and attorney-reviewed drafting support."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE", "LICENSE-CODE", "LICENSE-DOCS"]
 authors = [{ name = "CivicSuite contributors" }]
-dependencies = ["townlight-core==1.3.0.dev6", "fastapi>=0.135.0,<1.0.0", "sqlalchemy>=2.0.0,<3.0.0", "uvicorn[standard]>=0.30.0,<1.0.0"]
+dependencies = ["townlight-core==1.3.0.dev7", "fastapi>=0.135.0,<1.0.0", "sqlalchemy>=2.0.0,<3.0.0", "uvicorn[standard]>=0.30.0,<1.0.0"]
 
 [tool.hatch.metadata]
 allow-direct-references = true
